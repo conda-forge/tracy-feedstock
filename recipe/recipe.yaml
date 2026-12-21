@@ -246,6 +246,10 @@ outputs:
       run:
         - ${{ pin_subpackage('tracy-profiler-client', exact=true) }}
         - ${{ pin_subpackage('tracy-profiler-client-python', exact=true) }}
+    tests:
+      # Assert meta-package is empty
+      - package_contents:
+          strict: true
 
 about:
   summary: |
