@@ -33,6 +33,9 @@ source:
     # separate libpython package), which Development/Development.Embed requires.
     # An extension module only needs Development.Module.
     - patches/0010-Use-Python-Development.Module-for-the-bindings.patch
+    # The GUI could hang forever on exit: the ResolvService worker misses the
+    # shutdown notification sent without the lock and join() never returns.
+    - patches/0011-Don-t-lose-the-shutdown-notification-in-ResolvService.patch
 
 build:
   number: ${{ build_number }}
