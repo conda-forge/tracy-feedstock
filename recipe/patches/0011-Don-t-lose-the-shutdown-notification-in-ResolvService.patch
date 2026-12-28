@@ -1,0 +1,42 @@
+From 7d9f3eaea601f7e3f0bcaacf5580eac52553b58e Mon Sep 17 00:00:00 2001
+From: conda-forge <cf@example.com>
+Date: Mon, 28 Dec 2026 10:14:14 +0000
+Subject: [PATCH] Don't lose the shutdown notification in ResolvService
+
+The worker thread evaluates its exit predicate and only afterwards
+registers itself as a waiter on m_cv. Since ~ResolvService() flips m_exit
+and calls notify_one() without holding m_lock, the notification can be
+sent while the worker is in that window, where it is lost. ~ResolvService()
+then joins a worker that sleeps forever, so the process never returns.
+
+This is easy to hit with `tracy-profiler --help`, which exits - and thus
+destroys the file-scope ResolvService instance - microseconds after the
+worker thread has been spawned. Hold the lock while signalling shutdown so
+that the notification cannot be emitted before the worker is waiting.
+---
+ profiler/src/ResolvService.cpp | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/profiler/src/ResolvService.cpp b/profiler/src/ResolvService.cpp
+index 0fe5ae2..1632282 100644
+--- a/profiler/src/ResolvService.cpp
++++ b/profiler/src/ResolvService.cpp
+@@ -23,7 +23,14 @@ ResolvService::ResolvService( uint16_t port )
+ ResolvService::~ResolvService()
+ {
+ #ifndef __EMSCRIPTEN__
+-    m_exit.store( true, std::memory_order_relaxed );
++    {
++        // The worker evaluates its exit predicate before registering itself as
++        // a condvar waiter. Flipping m_exit outside of the lock allows the
++        // notification to be sent in that window, where it is lost, leaving
++        // join() (and thus process exit) blocked forever.
++        std::lock_guard<std::mutex> lock( m_lock );
++        m_exit.store( true, std::memory_order_relaxed );
++    }
+     m_cv.notify_one();
+     m_thread.join();
+ #endif
+-- 
+2.56.1
+

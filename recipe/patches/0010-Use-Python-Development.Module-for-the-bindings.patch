@@ -1,0 +1,36 @@
+From 2aa359ca8b340e4cd82306e86b5d1e5e832ec836 Mon Sep 17 00:00:00 2001
+From: Joris Vaillant <joris.vaillant@inria.fr>
+Date: Wed, 23 Dec 2026 09:22:11 +0000
+Subject: [PATCH] Use Python Development.Module instead of Development
+
+conda-forge's `python` 3.15 packages no longer ship (or depend on) the shared
+libpython - it was moved to a separate `libpython` package which `python` only
+run-constrains. CMake's FindPython ties the library lookup to the
+`Development.Embed` component, which plain `Development` implies, so configuring
+the bindings now fails with:
+
+    Could NOT find Python (missing: Python_LIBRARIES Development
+    Development.Embed) (found suitable version "3.15.3", minimum required is
+    "3.6")
+
+A Python extension module doesn't need that library, `Development.Module` is
+enough: pybind11_add_module() resolves the Python symbols at import time on
+unix, and pybind11 still links the import library on Windows. Drop the explicit
+${Python_LIBRARIES} link of TracyServerBindings too, for the same reason patch
+0001 dropped it for TracyClientBindings.
+---
+ python/CMakeLists.txt | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/python/CMakeLists.txt b/python/CMakeLists.txt
+index 6836597..79635fe 100644
+--- a/python/CMakeLists.txt
++++ b/python/CMakeLists.txt
+@@ -5,7 +5,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+ option(EXTERNAL_PYBIND11 "Whether to download pybind11" ON)
+ 
+ if(EXTERNAL_PYBIND11)
+-    find_package(Python 3.6 COMPONENTS Interpreter Development REQUIRED)
++    find_package(Python 3.6 COMPONENTS Interpreter Development.Module REQUIRED)
+ 
+     include(FetchContent)
